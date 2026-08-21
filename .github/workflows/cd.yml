@@ -1,0 +1,62 @@
+name: CD Pipeline
+
+on:
+  workflow_run:
+    workflows:
+      - "CI Pipeline"
+
+    types:
+      - completed
+
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy Production
+
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: production
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Validar credencial de despliegue
+        env:
+          DEPLOYMENT_KEY: ${{ secrets.DEPLOYMENT_KEY }}
+
+        run: |
+          if [ -z "$DEPLOYMENT_KEY" ]; then
+            echo "La credencial DEPLOYMENT_KEY no está configurada."
+            exit 1
+          fi
+
+          echo "Credencial de producción configurada."
+
+      - name: Preparar artefacto desplegable
+        run: |
+          mkdir dist
+          cp -r public/* dist/
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir artefacto de GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+      - name: Desplegar a producción
+        id: deployment
+        uses: actions/deploy-pages@v4
